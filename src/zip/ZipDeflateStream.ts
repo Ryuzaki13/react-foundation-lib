@@ -13,7 +13,7 @@ export class ZipDeflateStream extends ZipPassThrough {
 	private readonly cancellation = new AbortController();
 	private pendingWrite: Promise<void> = Promise.resolve();
 
-	constructor(filename: string, onError: (error: unknown) => void) {
+	constructor(filename: string, onError: (error: unknown) => void, drain?: () => Promise<void>) {
 		super(filename);
 		if (typeof CompressionStream !== "function") {
 			throw new TypeError("Сжатие ZIP требует CompressionStream с поддержкой deflate-raw");
@@ -24,8 +24,16 @@ export class ZipDeflateStream extends ZipPassThrough {
 		this.writer = compressor.writable.getWriter();
 		this.output = compressor.readable.pipeTo(
 			new WritableStream<Uint8Array<ArrayBuffer>>({
-				write: (chunk) => this.ondata(null, chunk, false),
-				close: () => this.ondata(null, new Uint8Array(), true)
+				write: (chunk) => {
+					this.ondata(null, chunk, false);
+					// fflate не ожидает свой callback. Backpressure возвращается
+					// компрессору через Promise этого WritableStream.
+					return drain?.();
+				},
+				close: () => {
+					this.ondata(null, new Uint8Array(), true);
+					return drain?.();
+				}
 			}),
 			{ signal: this.cancellation.signal }
 		);

@@ -1,17 +1,14 @@
+import { validateZipFilename } from "./validateZipFilename";
 import {
 	ZIP_CENTRAL_DIRECTORY_ENTRY_BYTES,
 	ZIP_COMPRESSION_STORE,
 	ZIP_END_RECORD_BYTES,
 	ZIP_ENTRY_OVERHEAD_BYTES,
-	ZIP_FILENAME_MAX_BYTES,
 	ZIP64_ARCHIVE_SIZE_MESSAGE,
 	ZIP64_ENTRY_COUNT_MARKER,
 	ZIP64_SIZE_MARKER
 } from "./zipConstants";
 import { type CreateZipBlobOptions, type ZipFile } from "./zipTypes";
-
-// В unicode-режиме диапазон суррогатов запрещает только непарные UTF-16 code units.
-const INVALID_ZIP_FILENAME_CHARACTERS = /[/\\:\u0000-\u001f\u007f-\u009f\ud800-\udfff]/u;
 
 type ValidatedZipFiles = {
 	readonly entries: ZipFile[];
@@ -24,24 +21,13 @@ export function validateZipFiles(files: readonly ZipFile[], compression: CreateZ
 		throw new RangeError("Количество файлов требует ZIP64, который не поддерживается");
 	}
 
-	const encoder = new TextEncoder();
 	const names = new Set<string>();
 	const entries: ZipFile[] = [];
 	let archiveBytes = ZIP_END_RECORD_BYTES;
 	let footerBytes = ZIP_END_RECORD_BYTES;
 
 	for (const { blob, filename } of files) {
-		if (!filename.trim() || filename === "." || filename === ".." || INVALID_ZIP_FILENAME_CHARACTERS.test(filename)) {
-			throw new TypeError("ZIP ожидает непустое имя файла без пути, двоеточия и управляющих символов");
-		}
-		if (names.has(filename)) {
-			throw new TypeError(`Повторяющееся имя файла в ZIP: ${filename}`);
-		}
-
-		const nameBytes = encoder.encode(filename).byteLength;
-		if (nameBytes > ZIP_FILENAME_MAX_BYTES) {
-			throw new RangeError("Имя файла в ZIP превышает 65535 байт UTF-8");
-		}
+		const nameBytes = validateZipFilename(filename, names);
 		if (blob.size >= ZIP64_SIZE_MARKER) {
 			throw new RangeError("Размер файла требует ZIP64, который не поддерживается");
 		}

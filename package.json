@@ -37,6 +37,10 @@
 			"types": "./dist/analytical-table/index.d.ts",
 			"import": "./dist/analytical-table/index.js"
 		},
+		"./analytical-table/excel": {
+			"types": "./dist/analytical-table/excel/index.d.ts",
+			"import": "./dist/analytical-table/excel/index.js"
+		},
 		"./array": {
 			"types": "./dist/array/index.d.ts",
 			"import": "./dist/array/index.js"

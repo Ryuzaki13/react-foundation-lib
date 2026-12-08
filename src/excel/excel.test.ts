@@ -1,23 +1,72 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { downloadFileFromBlob } from "../dom";
+import { createDeferredPromise } from "../promise";
+
 import { buildExcelAutoFilterRef, buildExcelSheetData, downloadExcelFile, downloadExcelWorkbook, resolveExcelSheetNames } from "./excel";
 
 const toFileMock = vi.hoisted(() => vi.fn());
+const toBlobMock = vi.hoisted(() => vi.fn());
 const writeXlsxFileMock = vi.hoisted(() =>
 	vi.fn(() => ({
-		toFile: toFileMock
+		toFile: toFileMock,
+		toBlob: toBlobMock
 	}))
 );
 
 vi.mock("write-excel-file/browser", () => ({
 	default: writeXlsxFileMock
 }));
+vi.mock("../dom", () => ({ downloadFileFromBlob: vi.fn() }));
 
 describe("shared/lib/excel", () => {
 	beforeEach(() => {
 		writeXlsxFileMock.mockClear();
 		toFileMock.mockReset();
 		toFileMock.mockResolvedValue(undefined);
+		toBlobMock.mockReset();
+		vi.mocked(downloadFileFromBlob).mockReset();
+	});
+
+	it("после отмены во время кодирования не скачивает готовый Blob", async () => {
+		const controller = new AbortController();
+		const pending = createDeferredPromise<Blob>();
+		toBlobMock.mockReturnValueOnce(pending.promise);
+		const task = downloadExcelWorkbook({
+			fileName: "report.xlsx",
+			signal: controller.signal,
+			sheets: [{ name: "Данные", columns: [{ id: "value", header: "Значение" }], rows: [{ value: 1 }] }]
+		});
+		expect(toBlobMock).toHaveBeenCalledOnce();
+		controller.abort();
+		pending.resolve(new Blob(["xlsx"]));
+		await expect(task).rejects.toMatchObject({ name: "AbortError" });
+		expect(downloadFileFromBlob).not.toHaveBeenCalled();
+		expect(toFileMock).not.toHaveBeenCalled();
+	});
+
+	it("скачивает Blob при активном signal и передаёт его из однолистового API", async () => {
+		const controller = new AbortController();
+		const blob = new Blob(["xlsx"]);
+		toBlobMock.mockResolvedValueOnce(blob);
+		await downloadExcelFile({
+			fileName: "report.xlsx",
+			signal: controller.signal,
+			columns: [{ id: "value", header: "Значение" }],
+			rows: [{ value: 1 }]
+		});
+		expect(downloadFileFromBlob).toHaveBeenCalledExactlyOnceWith("report.xlsx", blob);
+		expect(toFileMock).not.toHaveBeenCalled();
+	});
+
+	it("не начинает кодирование с уже отменённым signal", async () => {
+		const controller = new AbortController();
+		controller.abort();
+		await expect(downloadExcelWorkbook({ fileName: "report.xlsx", sheets: [], signal: controller.signal })).rejects.toMatchObject({
+			name: "AbortError"
+		});
+		expect(writeXlsxFileMock).not.toHaveBeenCalled();
+		expect(downloadFileFromBlob).not.toHaveBeenCalled();
 	});
 
 	it("формирует header с жирным шрифтом и нижней серой рамкой", () => {

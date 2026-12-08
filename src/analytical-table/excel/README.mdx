@@ -1,0 +1,58 @@
+# Excel-адаптер аналитической таблицы
+
+`resolveAnalyticalTableExcelExport({ model, columns, hierarchy?, includeGrandTotals? })`
+преобразует `AnalyticalTableModel` в существующий `ResolvedExcelTable`. Адаптер
+не загружает данные и не скачивает файл. Для выгрузки актуальных данных сценарий
+по клику сначала выполняет новый backend-запрос, строит модель свежего снимка с
+зафиксированными настройками представления и затем вызывает адаптер.
+
+```ts
+const { resolveAnalyticalTableExcelExport } = await import("@ryuzaki13/react-foundation-lib/analytical-table/excel");
+const { downloadResolvedExcelTable } = await import("@ryuzaki13/react-foundation-lib/excel");
+
+const table = resolveAnalyticalTableExcelExport({
+	model: freshModel,
+	columns: [
+		{ id: "identity", header: "Наименование", odataType: "string" },
+		{ id: "amount", header: "Сумма", odataType: "decimal", formattersPipeline: amountPipeline }
+	],
+	hierarchy: {
+		columnId: "identity",
+		getLabel: (row) => row.original?.label ?? String(row.values.groupLabel ?? ""),
+		totalLabel: "Итого"
+	},
+	includeGrandTotals: true
+});
+await downloadResolvedExcelTable({ fileName: "report.xlsx", table });
+```
+
+- Выгружаются все `model.flatRows` в порядке модели, включая свёрнутые дочерние
+  строки. Фильтры и сортировка уже применены при построении модели; viewport и
+  выбор строк не ограничивают результат.
+- Значения читаются напрямую из `row.values`. React-renderers и display-formatters
+  не вызываются. `null`, `undefined` и отсутствующие поля сохраняются до штатной
+  нормализации пустой ячейки в writer.
+- `columns` задаёт порядок, заголовки и `TableExcelColumnDescriptor`. Типы и маски
+  определяет существующий `createTableExcelColumn` из typed formatter pipeline.
+  `width` уже должен быть шириной Excel; CSS-пиксели автоматически не переносятся.
+- Проценты не масштабируются: `50.25` с decimal preset `percent` остаётся `50.25`,
+  а `0.125` со `style: "percent"` и Excel-маской `%` отображается как `12.5%`.
+- `hierarchy` заменяет только значение назначенной колонки текстовой подписью и
+  задаёт ей тип `String`. Отступ равен `row.level`; синтетические группы и строки
+  с дочерними узлами выделяются жирным. Это оформление дерева, не Excel outline.
+- `includeGrandTotals` по умолчанию выключен. При включении добавляется готовый
+  `model.grandTotals`; адаптер не пересчитывает зернистость и область итогов.
+  `hierarchy.totalLabel`, если задан, заменяет только подпись итоговой строки.
+- Повторяющиеся идентификаторы колонок и отсутствующая колонка `hierarchy` дают
+  ошибку. Поля вне `model.columns` разрешены: ими могут быть служебные значения и
+  ключи группировки; отсутствующее raw-поле остаётся пустым.
+
+Адаптер доступен через отдельную точку `/analytical-table/excel`.
+Основной `/analytical-table` не импортирует его и не подключает Excel writer.
+Общий `/excel` не зависит от аналитической модели; он владеет типами
+`TableExcelColumnDescriptor`, `ResolvedExcelTable` и единственным writer.
+
+Подготовка таблицы не обращается к DOM и может выполняться при SSR. Скачивание
+остаётся браузерным действием; динамические импорты `/analytical-table/excel` и
+`/excel` позволяют загружать writer только при запуске экспорта. Новый адаптер не добавляет отдельного writer,
+локального кеша или собственного состояния загрузки.

@@ -329,12 +329,14 @@ describe("shared/lib/excel/tableExport", () => {
 	});
 
 	it("пробрасывает таблицу и стили ячеек в downloadExcelFile", async () => {
+		const signal = new AbortController().signal;
 		const columns = [{ id: "AMOUNT", header: "Сумма", type: Number, format: "#,##0.0" }];
 		const rows = [{ AMOUNT: 10 }, { AMOUNT: 20 }];
 		const cellStyles = [{ AMOUNT: { textColor: "#107C10" } }, { AMOUNT: { textColor: "#C50F1F" } }];
 
 		await downloadResolvedExcelTable({
 			fileName: "report.xlsx",
+			signal,
 			autoFilter: false,
 			table: { columns, rows, cellStyles }
 		});
@@ -342,6 +344,7 @@ describe("shared/lib/excel/tableExport", () => {
 		expect(mockedDownloadExcelFile).toHaveBeenCalledWith(
 			expect.objectContaining({
 				fileName: "report.xlsx",
+				signal,
 				columns,
 				rows,
 				autoFilter: false
@@ -353,6 +356,7 @@ describe("shared/lib/excel/tableExport", () => {
 	});
 
 	it("пробрасывает несколько подготовленных таблиц в workbook writer", async () => {
+		const signal = new AbortController().signal;
 		const firstTable = {
 			columns: [{ id: "DATE", header: "Дата", type: Date }],
 			rows: [{ DATE: "2026-01-01" }]
@@ -365,6 +369,7 @@ describe("shared/lib/excel/tableExport", () => {
 
 		await downloadResolvedExcelWorkbook({
 			fileName: "charts.xlsx",
+			signal,
 			sheets: [
 				{ name: "Первый", table: firstTable },
 				{ name: "Второй", table: secondTable, autoFilter: false }
@@ -374,6 +379,7 @@ describe("shared/lib/excel/tableExport", () => {
 		expect(mockedDownloadExcelWorkbook).toHaveBeenCalledWith(
 			expect.objectContaining({
 				fileName: "charts.xlsx",
+				signal,
 				sheets: [
 					expect.objectContaining({ name: "Первый", columns: firstTable.columns, rows: firstTable.rows, autoFilter: true }),
 					expect.objectContaining({ name: "Второй", columns: secondTable.columns, rows: secondTable.rows, autoFilter: false })

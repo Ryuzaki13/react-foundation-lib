@@ -1,5 +1,6 @@
 import writeXlsxFile, { type Cell, type CellObject, type Feature, type Sheet, type SheetData } from "write-excel-file/browser";
 
+import { downloadFileFromBlob } from "../dom";
 import { parseDate } from "../formatters/date";
 import { type State } from "../types";
 
@@ -22,11 +23,13 @@ export type DownloadExcelFileArgs = {
 	columns: ExcelColumn[];
 	rows: ExcelRow[];
 	autoFilter?: boolean;
+	/** Отмена запрещает скачивание, в том числе после асинхронного формирования XLSX. */
+	signal?: AbortSignal;
 	getCellStyle?: (args: { row: ExcelRow; column: ExcelColumn; rowIndex: number; columnIndex: number }) => ExcelCellStyle | undefined;
 };
 
 /** Описание одного табличного листа внутри Excel-книги. */
-export type ExcelWorkbookSheet = Omit<DownloadExcelFileArgs, "fileName"> & {
+export type ExcelWorkbookSheet = Omit<DownloadExcelFileArgs, "fileName" | "signal"> & {
 	/** Желаемое имя листа; writer нормализует ограничения формата и конфликты имён. */
 	name: string;
 };
@@ -37,6 +40,7 @@ export type DownloadExcelWorkbookArgs = {
 	fileName: string;
 	/** Листы книги в порядке отображения в Excel. */
 	sheets: ExcelWorkbookSheet[];
+	signal?: AbortSignal;
 };
 
 type BrowserExcelFileContent = File | Blob | ArrayBuffer;
@@ -186,7 +190,7 @@ function normalizeCellValue(value: unknown, type: ExcelColumn["type"]) {
  * Функция намеренно не знает о бизнес-сущностях: ей передают уже готовые
  * колонки/строки и необязательный callback стилей конкретных ячеек.
  */
-export function buildExcelSheetData(args: Omit<DownloadExcelFileArgs, "fileName" | "autoFilter">): SheetData {
+export function buildExcelSheetData(args: Omit<DownloadExcelFileArgs, "fileName" | "autoFilter" | "signal">): SheetData {
 	const headerRow: Cell[] = args.columns.map((column) => ({
 		type: String,
 		value: column.header,
@@ -225,6 +229,8 @@ export function buildExcelSheetData(args: Omit<DownloadExcelFileArgs, "fileName"
  * автофильтра. Доменная подготовка колонок и строк остаётся у вызывающей стороны.
  */
 export async function downloadExcelWorkbook(args: DownloadExcelWorkbookArgs): Promise<void> {
+	const { signal } = args;
+	signal?.throwIfAborted();
 	if (args.sheets.length === 0) {
 		throw new Error(EXCEL_WORKBOOK_EMPTY_MESSAGE);
 	}
@@ -245,9 +251,18 @@ export async function downloadExcelWorkbook(args: DownloadExcelWorkbookArgs): Pr
 	});
 	const autoFilterFeature = createAutoFilterFeature<BrowserExcelFileContent>(autoFilterRefs);
 
-	await writeXlsxFile(sheets, {
+	const workbook = writeXlsxFile(sheets, {
 		features: autoFilterFeature ? [autoFilterFeature] : undefined
-	}).toFile(args.fileName);
+	});
+	if (signal) {
+		// Writer не умеет прерывать кодирование. Отдельный Blob позволяет остановить
+		// побочный эффект скачивания, если владелец отменил запрос за время подготовки.
+		const blob = await workbook.toBlob();
+		signal.throwIfAborted();
+		downloadFileFromBlob(args.fileName, blob);
+		return;
+	}
+	await workbook.toFile(args.fileName);
 }
 
 /**
@@ -259,6 +274,7 @@ export async function downloadExcelWorkbook(args: DownloadExcelWorkbookArgs): Pr
 export async function downloadExcelFile(args: DownloadExcelFileArgs): Promise<void> {
 	await downloadExcelWorkbook({
 		fileName: args.fileName,
+		signal: args.signal,
 		sheets: [
 			{
 				name: "Sheet1",

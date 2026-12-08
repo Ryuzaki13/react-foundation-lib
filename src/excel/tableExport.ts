@@ -34,6 +34,7 @@ export type DownloadResolvedExcelTableArgs = {
 	fileName: string;
 	table: ResolvedExcelTable;
 	autoFilter?: boolean;
+	signal?: AbortSignal;
 };
 
 /** Один подготовленный табличный лист generic Excel-книги. */
@@ -52,6 +53,7 @@ export type DownloadResolvedExcelWorkbookArgs = {
 	fileName: string;
 	/** Табличные листы в порядке отображения в книге. */
 	sheets: ResolvedExcelWorkbookSheet[];
+	signal?: AbortSignal;
 };
 
 const INTEGER_EXCEL_FORMAT = "#,##0";
@@ -203,9 +205,15 @@ export function createTableExcelColumn(descriptor: TableExcelColumnDescriptor): 
 	};
 }
 
-export async function downloadResolvedExcelTable({ fileName, table, autoFilter = true }: DownloadResolvedExcelTableArgs): Promise<void> {
+export async function downloadResolvedExcelTable({
+	fileName,
+	table,
+	autoFilter = true,
+	signal
+}: DownloadResolvedExcelTableArgs): Promise<void> {
 	await downloadExcelFile({
 		fileName,
+		signal,
 		columns: table.columns,
 		rows: table.rows,
 		autoFilter,
@@ -214,9 +222,10 @@ export async function downloadResolvedExcelTable({ fileName, table, autoFilter =
 }
 
 /** Скачивает многолистовую книгу из таблиц, уже подготовленных доменными consumers. */
-export async function downloadResolvedExcelWorkbook({ fileName, sheets }: DownloadResolvedExcelWorkbookArgs): Promise<void> {
+export async function downloadResolvedExcelWorkbook({ fileName, sheets, signal }: DownloadResolvedExcelWorkbookArgs): Promise<void> {
 	await downloadExcelWorkbook({
 		fileName,
+		signal,
 		sheets: sheets.map(({ name, table, autoFilter = true }) => ({
 			name,
 			columns: table.columns,

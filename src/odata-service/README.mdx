@@ -1637,7 +1637,9 @@ const binding: ODataFilterBinding = {
 };
 ```
 
-Filter включается только когда control value строго равно `true`.
+Фильтр применяется только при значении `true`. В группе `trueFilter` условия с `valueSource: "input"` получают это значение, а условия с `valueSource: "static"` используют собственные константы. При выключенном флажке вся группа пропускается.
+
+`controlType: "boolean"` описывает флажок. Тип поля для `$filter` определяется отдельно, поскольку один флажок может задавать условия для нескольких колонок с разными типами.
 
 Local boolean без `trueFilter` создаёт fallback `ownerColumnId eq true`.
 

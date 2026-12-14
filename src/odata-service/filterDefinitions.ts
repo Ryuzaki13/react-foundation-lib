@@ -1,5 +1,5 @@
 import { compareStrings } from "../string-comparison";
-import { BaseType, InputType } from "../types";
+import { type BaseType, type InputType } from "../types";
 
 import {
 	FILTER_BINDING_BOOLEAN,
@@ -26,8 +26,7 @@ import {
 } from "./filterDefinitionConstants";
 import { type FILTER_LOGICAL_AND, FILTER_LOGICAL_OR } from "./filterOperationConstants";
 import { createFilterEqual, type FilterCondition, type FilterExpression, type FilterOperation } from "./filters";
-
-import type { BaseMetaType, ODataChainsMap } from "./types";
+import { type BaseMetaType, type ODataChainsMap } from "./types";
 
 type RowRecord = Record<string, unknown>;
 type TreeFilterValue = Record<string, string[]>;
@@ -855,8 +854,11 @@ function compileDefinitionFilter(
 
 			if (definition.binding.kind === FILTER_BINDING_BOOLEAN) {
 				if (value !== true) return undefined;
+
+				// Флажок одновременно включает группу и задаёт значение input-условий.
+				// Без него группа может потерять целевую колонку и подмениться условием по умолчанию.
 				return (
-					compileConditionGroup(definition.ownerColumnId, definition.binding.trueFilter) ??
+					compileConditionGroup(definition.ownerColumnId, definition.binding.trueFilter, value) ??
 					compileDefaultBooleanFilter(definition.ownerColumnId)
 				);
 			}
@@ -880,7 +882,7 @@ function compileDefinitionFilter(
 			}
 
 			if (definition.binding.kind === FILTER_BINDING_BOOLEAN) {
-				return value === true ? compileConditionGroup("", definition.binding.trueFilter) : undefined;
+				return value === true ? compileConditionGroup("", definition.binding.trueFilter, value) : undefined;
 			}
 
 			return compileConditionGroup("", definition.binding.valueFilter, value);

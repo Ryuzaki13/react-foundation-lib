@@ -845,6 +845,45 @@ describe("compileFiltersToExpression", () => {
 		expect(compileFiltersToExpression(definitions, { ACTIVE: false })).toBeUndefined();
 	});
 
+	it("подставляет значение включённого флажка в input-условия локального и зарегистрированного фильтров", () => {
+		const definitions: ODataCompiledFilterDefinition[] = [
+			{
+				id: "MINE",
+				kind: "local",
+				ownerColumnId: "OWNER",
+				columnIds: ["FOR_ME"],
+				componentId: "checkbox",
+				controlType: "boolean",
+				binding: {
+					kind: "boolean",
+					trueFilter: { conditions: [{ columnId: "FOR_ME", operation: "ne", valueSource: "input" }] }
+				}
+			},
+			{
+				id: "PENDING",
+				kind: "registered",
+				columnIds: ["ON_SIGN", "ARCHIVED"],
+				componentId: "pending-signature",
+				controlType: "boolean",
+				valueMode: "single",
+				binding: {
+					kind: "boolean",
+					trueFilter: {
+						conditions: [
+							{ columnId: "ON_SIGN", operation: "eq", valueSource: "input" },
+							{ columnId: "ARCHIVED", operation: "eq", valueSource: "static", value: false }
+						]
+					}
+				}
+			}
+		];
+
+		const expression = compileFiltersToExpression(definitions, { MINE: true, PENDING: true });
+
+		expect(buildODataFilter(expression)).toBe("(FOR_ME ne 'X' and (ON_SIGN eq 'X' and ARCHIVED eq ' '))");
+		expect(compileFiltersToExpression(definitions, { MINE: false, PENDING: false })).toBeUndefined();
+	});
+
 	it("компилирует column и advanced filters только из поддерживаемых значений", () => {
 		const definitions: ODataCompiledFilterDefinition[] = [
 			{ id: "COLUMN", ownerColumnId: "STATUS", kind: "column" },

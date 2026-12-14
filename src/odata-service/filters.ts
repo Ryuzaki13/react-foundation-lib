@@ -1,4 +1,5 @@
 import { SCALAR_TYPE_BOOLEAN, SCALAR_TYPE_DATETIME, SCALAR_TYPE_INT, SCALAR_TYPE_STRING } from "../metadata/scalarTypeConstants";
+import { type BaseType, type RowRecord } from "../types";
 
 import {
 	FILTER_LOGICAL_AND,
@@ -14,9 +15,8 @@ import {
 	FILTER_OPERATION_STARTSWITH
 } from "./filterOperationConstants";
 import { odataFormatValue } from "./formatters";
-
-import type { BaseType, RowRecord } from "../types";
-import type { ODataMetaType } from "./types";
+import { isBooleanSafe } from "./schema";
+import { type ODataMetaType } from "./types";
 
 export const FilterOperation = Object.freeze({
 	eq: FILTER_OPERATION_EQ,
@@ -103,11 +103,14 @@ function getODataTypeFromValue(value: unknown): ODataMetaType {
 	return SCALAR_TYPE_STRING;
 }
 
-// Функция для построения условия
 function buildCondition<T>(condition: FilterCondition<T>): string {
 	const { key, operation = FILTER_OPERATION_EQ, value, type } = condition;
-	const odataType = type ?? getODataTypeFromValue(value);
-	const escapedValue = odataFormatValue(odataType, value);
+
+	// Только явный тип указывает на Edm.Boolean. Без него логические значения передаются как флаги ABAP.
+	const escapedValue =
+		type === SCALAR_TYPE_BOOLEAN && isBooleanSafe(value)
+			? String(value)
+			: odataFormatValue(type ?? getODataTypeFromValue(value), value);
 
 	// Специальные операторы для строк
 	if (operation === FILTER_OPERATION_CONTAINS) {

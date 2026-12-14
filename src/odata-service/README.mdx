@@ -725,7 +725,7 @@ odataFormatValue("string", "Иванов 'Тест'");
 
 ### Boolean в SAP/ABAP форме
 
-`boolean` сериализуется не как `true`/`false`, а как ABAP-like char:
+При прямом вызове `odataFormatValue` логические значения сериализуются как символьные флаги ABAP.
 
 ```ts
 odataFormatValue("boolean", true); // "'X'"
@@ -1332,6 +1332,16 @@ type FilterNestedExpression<T> = {
 | `boolean`             | `boolean`             |
 | `Date`                | `datetime`            |
 | остальное             | `string`              |
+
+Для поля `Edm.Boolean` укажите `type: "boolean"` в самом условии. Тогда `buildODataFilter` и `buildODataFilterRecursive` записывают `true` и `false` без кавычек. Без явного типа те же значения передаются как флаги ABAP (`'X'` и `' '`).
+
+```ts
+buildODataFilter({ conditions: [{ key: "ACTIVE", type: "boolean", value: false }] });
+// ACTIVE eq false
+
+buildODataFilter(createFilterEqual("FLAG", false));
+// FLAG eq ' '
+```
 
 Для decimal, long, datetimeOffset и других точных типов всегда задавайте `type` явно:
 

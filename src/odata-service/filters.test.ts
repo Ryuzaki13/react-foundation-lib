@@ -9,6 +9,7 @@ import {
 	createFilterEqual,
 	createFilterEqualFalsy,
 	FILTER_OPERATIONS,
+	type FilterExpression,
 	FilterOperation,
 	isFilterOperation,
 	mergeFilterExpressions,
@@ -32,6 +33,26 @@ describe("buildODataFilter", () => {
 		expect(buildODataFilter<RowRecord>(createFilter("date", new Date(2026, 0, 2, 3, 4, 5), FilterOperation.ge))).toBe(
 			"date ge datetime'2026-01-02T03:04:05'"
 		);
+	});
+
+	it("различает явный Edm.Boolean и ABAP-флаг без типа в одном фильтре", () => {
+		const expression: FilterExpression<RowRecord> = {
+			and: true,
+			filters: [
+				{ conditions: [{ key: "active", type: "boolean", value: true }] },
+				createFilterEqual<RowRecord, boolean>("deleted", false),
+				{ conditions: [{ key: "blocked", type: "boolean", operation: "ne", value: false }] }
+			]
+		};
+
+		expect(buildODataFilter(expression)).toBe("(active eq true and deleted eq ' ' and blocked ne false)");
+		expect(buildODataFilterRecursive(expression)).toBe("((active eq true) and (deleted eq ' ') and (blocked ne false))");
+	});
+
+	it.each(["false", "X", 0, null])("отклоняет значение %j для явного Edm.Boolean", (value) => {
+		const expression: FilterExpression<RowRecord> = { conditions: [{ key: "active", type: "boolean", value }] };
+
+		expect(() => buildODataFilter(expression)).toThrow("Некорректное значение для типа 'boolean'");
 	});
 
 	it("собирает строковые OData functions", () => {

@@ -6,13 +6,12 @@ import { toSafeString } from "../strings";
 
 import { compileFormattersPipelineExecutor, formatTypedCellValue } from "./execute";
 import { PIPELINE_ICON_POSITION_LEFT, PIPELINE_ROW_KIND_GROUP, PIPELINE_ROW_KIND_TOTALS } from "./formattersPipelineConstants";
-
-import type {
-	FormatPipelineDisplayValueArgs,
-	FormattersPipelineDisplayValue,
-	FormattersPipelineExecutionResult,
-	FormattersPipelineRuntimeField,
-	FormattersPipelineRuntimeFields
+import {
+	type FormatPipelineDisplayValueArgs,
+	type FormattersPipelineDisplayValue,
+	type FormattersPipelineExecutionResult,
+	type FormattersPipelineRuntimeField,
+	type FormattersPipelineRuntimeFields
 } from "./types";
 
 type ResolvedPipelineSourceValue = {
@@ -108,7 +107,11 @@ function executePipelineFormatting<TField extends FormattersPipelineRuntimeField
 		groupingIds: args.groupingIds ?? [],
 		columnId: field.id
 	});
-	const value = execution.hasTypedValueFormat ? execution.value : formatFallbackValue(execution.value, field);
+
+	// Подпись группы может иметь другой тип. При возврате к исходному значению
+	// сохраняем формат колонки, даже если в плане есть шаг подстановки.
+	const fallbackField = args.rowKind === PIPELINE_ROW_KIND_GROUP && execution.rowBasedOverrideApplied ? undefined : field;
+	const value = execution.hasTypedValueFormat ? execution.value : formatFallbackValue(execution.value, fallbackField);
 
 	return {
 		value,

@@ -39,17 +39,16 @@ import {
 	PIPELINE_VALIDATION_STEP_VALUE_STATE_FORMULA_NOT_FOUND,
 	PIPELINE_VALIDATION_STEP_ROW_BASED_OVERRIDE_FORMULA_NOT_FOUND
 } from "./pipelineValidationConstants";
-import { validateFormattersPipelineConfig } from "./validate";
-
-import type {
-	FormattersPipelineConfig,
-	FormattersPipelineExecutionContext,
-	FormattersPipelineExecutionResult,
-	FormattersPipelineExecutor,
-	FormattersPipelineTypedValueContext,
-	FormattersPipelineTypedValueFormatConfig,
-	FormattersPipelineValueIcon
+import {
+	type FormattersPipelineConfig,
+	type FormattersPipelineExecutionContext,
+	type FormattersPipelineExecutionResult,
+	type FormattersPipelineExecutor,
+	type FormattersPipelineTypedValueContext,
+	type FormattersPipelineTypedValueFormatConfig,
+	type FormattersPipelineValueIcon
 } from "./types";
+import { validateFormattersPipelineConfig } from "./validate";
 
 const PIPELINE_EXECUTION_INVALID = "pipeline_invalid";
 const PIPELINE_EXECUTION_ROW_BASED_FORMULA_NOT_FOUND = "row_based_formula_not_found";
@@ -207,6 +206,7 @@ export function compileFormattersPipelineExecutor(args: {
 			hasTypedValueFormat,
 			execute: (ctx: FormattersPipelineExecutionContext): FormattersPipelineExecutionResult => {
 				let nextValue = ctx.value;
+				let rowBasedOverrideApplied = false;
 				let nextState: FormattersPipelineExecutionResult["state"] = VALUE_STATE_NONE;
 				let showIcon = false;
 				let showValue = true;
@@ -230,6 +230,7 @@ export function compileFormattersPipelineExecutor(args: {
 								}
 
 								nextValue = fieldValue;
+								rowBasedOverrideApplied = fieldValue != null;
 								break;
 							}
 
@@ -249,7 +250,9 @@ export function compileFormattersPipelineExecutor(args: {
 								if (formulaValue == null && step.config.fallbackToRaw !== false) {
 									break;
 								}
+
 								nextValue = formulaValue;
+								rowBasedOverrideApplied = formulaValue != null;
 							} catch {
 								if (step.config.fallbackToRaw === false) {
 									nextValue = undefined;
@@ -292,6 +295,7 @@ export function compileFormattersPipelineExecutor(args: {
 
 				return {
 					value: nextValue,
+					rowBasedOverrideApplied,
 					state: nextState,
 					icon,
 					showIcon,

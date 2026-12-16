@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { configureTableFormulaRegistry, createTableFormulaRegistry } from "../../formulas";
+import { configureRowBasedFormatterRegistry, createRowBasedFormatterRegistry } from "../rowBased";
 
 import { formatTypedCellValue } from "./execute";
 import { compileFormattersPipelineRuntime, compileFormattersPipelineRuntimeFields, formatPipelineDisplayValue } from "./runtime";
@@ -385,6 +386,126 @@ describe("formatPipelineDisplayValue", () => {
 			iconPosition: "left",
 			overflowTooltip: false
 		});
+	});
+
+	it.each([
+		{ replacement: "Итого по группе", expected: "Итого по группе" },
+		{ replacement: "00123", expected: "00123" },
+		{ replacement: 42, expected: "42" },
+		{ replacement: 0, expected: "0" },
+		{ replacement: false, expected: "false" },
+		{ replacement: "", expected: "" },
+		{ replacement: null, expected: "42,0" }
+	])("отличает подстановку $replacement в группе от возврата к исходному числу", ({ replacement, expected }) => {
+		const field = compileFormattersPipelineRuntime(
+			measureField("AMOUNT", {
+				formattersPipeline: {
+					version: 1,
+					plan: { steps: [{ id: "label", type: "rowBasedOverride", config: { mode: "field", fieldKey: "LABEL" } }] }
+				}
+			})
+		);
+
+		const cell = formatPipelineDisplayValue({ field, rawValue: 42, rowData: { LABEL: replacement }, rowKind: "group" });
+
+		expect(cell.value).toBe(expected);
+	});
+
+	it("в колонке даты показывает подпись группы и оставляет ячейку пустой без подписи и fallback", () => {
+		const field = compileFormattersPipelineRuntime(
+			dimensionField("DATE", {
+				type: "datetime",
+				formattersPipeline: {
+					version: 1,
+					plan: {
+						steps: [
+							{ id: "label", type: "rowBasedOverride", config: { mode: "field", fieldKey: "LABEL", fallbackToRaw: false } }
+						]
+					}
+				}
+			})
+		);
+		const rawValue = "2026-12-16";
+
+		const group = formatPipelineDisplayValue({ field, rawValue, rowData: { LABEL: "За год" }, rowKind: "group" });
+		const missing = formatPipelineDisplayValue({ field, rawValue, rowData: {}, rowKind: "group" });
+
+		expect(group.value).toBe("За год");
+		expect(missing.value).toBe("");
+	});
+
+	it("сохраняет результат формулы без формата колонки только в группе и учитывает fallback каждой строки", ({ onTestFinished }) => {
+		configureRowBasedFormatterRegistry(
+			createRowBasedFormatterRegistry([
+				{
+					id: "read-amount",
+					name: "Сумма строки",
+					description: "Читает сумму из зависимого поля строки.",
+					fn: (context) => context.value(0)
+				}
+			])
+		);
+		onTestFinished(() => configureRowBasedFormatterRegistry(createRowBasedFormatterRegistry([])));
+
+		const field = compileFormattersPipelineRuntime(
+			measureField("AMOUNT", {
+				formattersPipeline: {
+					version: 1,
+					plan: {
+						steps: [
+							{
+								id: "amount",
+								type: "rowBasedOverride",
+								config: { mode: "formula", formulaId: "read-amount", dependencyIds: ["total"] }
+							}
+						]
+					}
+				}
+			})
+		);
+		const rowData = Object.freeze({ amount: 10, total: 99 });
+		const args = { field, rawValue: rowData.amount, rowData };
+		const unreadableRow = {
+			get total(): never {
+				throw new Error("Не удалось прочитать сумму");
+			}
+		};
+
+		expect(formatPipelineDisplayValue({ ...args, rowKind: "group" }).value).toBe("99");
+		expect(formatPipelineDisplayValue({ ...args, rowKind: "group", rowData: {} }).value).toBe("10,0");
+		expect(formatPipelineDisplayValue({ ...args, rowKind: "group", rowData: unreadableRow }).value).toBe("10,0");
+
+		for (const rowKind of ["plain", "tree", "totals"] as const) {
+			expect(formatPipelineDisplayValue({ ...args, rowKind }).value).toBe("99,0");
+		}
+	});
+
+	it("применяет состояние и явный типизированный формат после групповой подстановки", () => {
+		const field = compileFormattersPipelineRuntime(
+			measureField("SHARE", {
+				formattersPipeline: {
+					version: 1,
+					plan: {
+						steps: [
+							{ id: "share", type: "rowBasedOverride", config: { mode: "field", fieldKey: "GROUP_SHARE" } },
+							{
+								id: "state",
+								type: "resolveValueState",
+								config: {
+									resolver: { kind: "threshold", thresholds: [0.5], states: ["warning", "success"] },
+									icon: { enabled: true }
+								}
+							},
+							{ id: "ratio", type: "typedValueFormat", config: { numberPresetName: "ratio-percent" } }
+						]
+					}
+				}
+			})
+		);
+
+		const cell = formatPipelineDisplayValue({ field, rawValue: 1, rowData: { GROUP_SHARE: 0.2 }, rowKind: "group" });
+
+		expect(cell).toMatchObject({ value: "20,00%", state: "warning", showIcon: true, icon: "warning" });
 	});
 
 	it("применяет rowBasedOverride(field) для plain-строки generic-потребителя", () => {

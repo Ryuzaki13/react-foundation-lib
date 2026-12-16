@@ -97,6 +97,7 @@ describe("table column formatters pipeline execute", () => {
 		});
 
 		expect(result.value).toBe(12);
+		expect(result.rowBasedOverrideApplied).toBe(true);
 	});
 
 	it("применяет rowBasedOverride + resolveValueState + typedValueFormat", () => {
@@ -160,6 +161,7 @@ describe("table column formatters pipeline execute", () => {
 		});
 
 		expect(groupResult.value).toBe("12");
+		expect(groupResult.rowBasedOverrideApplied).toBe(true);
 		expect(groupResult.state).toBe("success");
 		expect(groupResult.icon).toBe("success");
 		expect(groupResult.iconPosition).toBe("right");
@@ -423,5 +425,6 @@ describe("table column formatters pipeline execute", () => {
 		});
 
 		expect(result.value).toBe("RAW");
+		expect(result.rowBasedOverrideApplied).toBe(false);
 	});
 });

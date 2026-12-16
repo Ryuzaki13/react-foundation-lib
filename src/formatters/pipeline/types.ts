@@ -320,8 +320,8 @@ export type FormattersPipelinePlan = {
  * Исторически `rowBasedOverride` был придуман для analytical group-строк,
  * но generic-таблицы используют тот же шаг как row-based override.
  *
- * `rowBasedOverride` работает для обычных, tree- и analytical group-строк,
- * но не применяется к totals-строкам.
+ * Для обычных, древовидных и групповых строк доступны оба режима подстановки.
+ * Для общих итогов применяется только формула.
  */
 export type FormattersPipelineRowKind =
 	typeof PIPELINE_ROW_KIND_PLAIN | typeof PIPELINE_ROW_KIND_TREE | typeof PIPELINE_ROW_KIND_GROUP | typeof PIPELINE_ROW_KIND_TOTALS;
@@ -383,6 +383,8 @@ export type FormattersPipelineValueIcon = Exclude<State, typeof VALUE_STATE_EMPT
  */
 export type FormattersPipelineExecutionResult = {
 	value: unknown;
+	/** Поле или формула вернули значение для этой строки, даже если оно совпало с исходным. */
+	readonly rowBasedOverrideApplied?: boolean;
 	state: State;
 	icon?: FormattersPipelineValueIcon;
 	showIcon: boolean;

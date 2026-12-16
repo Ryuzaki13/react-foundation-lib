@@ -1,7 +1,7 @@
 import writeXlsxFile, { type Cell, type CellObject, type Feature, type Sheet, type SheetData } from "write-excel-file/browser";
 
 import { downloadFileFromBlob } from "../dom";
-import { parseDate } from "../formatters/date";
+import { isValidDate, parseDate } from "../formatters/date";
 import { type State } from "../types";
 
 import { EXCEL_COLUMN_ALPHABET_LENGTH, EXCEL_COLUMN_FIRST_CHARACTER_CODE, EXCEL_WORKBOOK_EMPTY_MESSAGE } from "./excelWorkbookConstants";
@@ -179,7 +179,27 @@ function normalizeCellValue(value: unknown, type: ExcelColumn["type"]) {
 
 	if (type === String) return String(value);
 	if (type === Boolean) return Boolean(value);
-	if (type === Date) return value instanceof Date ? value : (parseDate(value) ?? undefined);
+
+	if (type === Date || value instanceof Date) {
+		const date = value instanceof Date ? value : parseDate(value);
+
+		if (!isValidDate(date)) return undefined;
+
+		// write-excel-file вычисляет номер дня из getTime(), в том числе при автоматическом
+		// определении типа. Передаём календарные компоненты как UTC, чтобы сохранить время
+		// из таблицы и не сдвинуть полночь на соседний день.
+		return new Date(
+			Date.UTC(
+				date.getFullYear(),
+				date.getMonth(),
+				date.getDate(),
+				date.getHours(),
+				date.getMinutes(),
+				date.getSeconds(),
+				date.getMilliseconds()
+			)
+		);
+	}
 
 	return value as CellObject["value"];
 }

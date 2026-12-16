@@ -64,7 +64,7 @@ describe("Excel-проекция аналитической таблицы", () 
 		const sheet = buildExcelSheetData(table);
 		expect(sheet[2]?.[1]).toMatchObject({ value: 50.25, type: Number, format: "#,##0.00" });
 		expect(sheet[2]?.[2]).toMatchObject({ value: 1234.5, type: Number });
-		expect(sheet[2]?.[3]).toMatchObject({ value: date, type: Date, format: "dd.mm.yyyy" });
+		expect(sheet[2]?.[3]).toMatchObject({ value: new Date("2026-12-08T00:00:00Z"), type: Date, format: "dd.mm.yyyy" });
 		expect(sheet[2]?.[4]).toMatchObject({ value: "00123", type: String });
 		expect(snapshot.rows[0].values.identity).toBe(1001);
 	});
@@ -160,6 +160,8 @@ describe("Excel-проекция аналитической таблицы", () 
 		const strings = strFromU8(files["xl/sharedStrings.xml"]);
 		expect(xml).toMatch(/<c\b[^>]*r="B3"[^>]*><v>50\.25<\/v><\/c>/);
 		expect(xml).toMatch(/<c\b[^>]*r="C3"[^>]*><v>1234\.5<\/v><\/c>/);
+		// 8 декабря 2026 года в Excel — целый день 46364. Маска даты скрыла бы дробную часть сдвинутого времени.
+		expect(xml).toMatch(/<c\b[^>]*r="D3"[^>]*><v>46364<\/v><\/c>/);
 		expect(xml).toMatch(/<c\b[^>]*r="C6"[^>]*><v>3234\.5<\/v><\/c>/);
 		expect(styles).toContain('formatCode="#,##0.00"');
 		expect(styles).toContain('formatCode="dd.mm.yyyy"');

@@ -103,24 +103,37 @@ describe("shared/lib/excel", () => {
 		]);
 	});
 
-	it("преобразует строковые OData-даты для Date-колонок", () => {
-		const sheetData = buildExcelSheetData({
-			columns: [{ id: "CREATED_AT", header: "Дата", type: Date, format: "dd.mm.yyyy" }],
-			rows: [{ CREATED_AT: "datetime'2026-03-03T18:03:50'" }]
-		});
+	it.for(["Asia/Yekaterinburg", "America/New_York"])(
+		"сохраняет дату и время таблицы при экспорте в XLSX в зоне %s",
+		(zone, { onTestFinished }) => {
+			// В UTC прямую передачу локального Date невозможно отличить от правильной записи.
+			vi.stubEnv("TZ", zone);
+			onTestFinished(() => {
+				vi.unstubAllEnvs();
+			});
 
-		expect(sheetData[1]?.[0]).toMatchObject({
-			type: Date,
-			format: "dd.mm.yyyy"
-		});
+			const localDate = new Date(2026, 11, 16, 23, 30);
+			const sheet = buildExcelSheetData({
+				columns: [
+					{ id: "DATE", header: "Дата", type: Date, format: "dd.mm.yyyy" },
+					{ id: "TIME", header: "Время", format: "hh:mm" }
+				],
+				rows: [
+					{ DATE: "/Date(1797379200000)/", TIME: localDate },
+					{ DATE: "datetime'2026-03-03T18:03:50.327'" },
+					{ DATE: "PT2H30M" },
+					{ DATE: "ошибка", TIME: new Date(Number.NaN) }
+				]
+			});
 
-		const dateCell = sheetData[1]?.[0];
-		if (!dateCell || typeof dateCell !== "object" || !("value" in dateCell)) {
-			throw new Error("Ожидалась объектная ячейка даты");
+			expect(sheet[1]?.[0]).toMatchObject({ value: new Date("2026-12-16T00:00:00Z"), type: Date, format: "dd.mm.yyyy" });
+			expect(sheet[1]?.[1]).toMatchObject({ value: new Date("2026-12-16T23:30:00Z") });
+			expect(sheet[2]?.[0]).toMatchObject({ value: new Date("2026-03-03T18:03:50.327Z") });
+			expect(sheet[3]?.[0]).toMatchObject({ value: new Date("1970-01-01T02:30:00Z") });
+			expect(sheet[4]).toMatchObject([{ value: undefined }, { value: undefined }]);
+			expect(localDate).toEqual(new Date(2026, 11, 16, 23, 30));
 		}
-
-		expect(dateCell.value).toBeInstanceOf(Date);
-	});
+	);
 
 	it("передает autoFilter feature в write-excel-file", async () => {
 		await downloadExcelFile({
